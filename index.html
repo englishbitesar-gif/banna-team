@@ -79,6 +79,9 @@
   .text.err{color:#ff9b91;border-color:#4a2b2b;background:#201518}
   .text img.gen{display:block;width:100%;max-width:100%;border-radius:14px;border:1px solid var(--line);margin:2px 0 6px}
   .text .cap{font-size:11px;color:var(--muted);line-height:1.6}
+  .rev{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;font-size:12px;color:#aab4c6;line-height:1.7;max-width:100%}
+  .rev b{display:block;color:#8fa0bd;font-size:11px;margin-bottom:3px}
+  .rev ul{margin:4px 0;padding-inline-start:16px}
   .text .retry{margin-top:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-size:12px;font-weight:700;border-radius:10px;padding:8px 12px;cursor:pointer}
   .img-status{font-size:11.5px;color:var(--muted);padding:2px 2px 6px}
   .m-static{flex:1 1 auto;font-size:11.5px;color:var(--muted);padding:6px 0}
@@ -163,7 +166,7 @@
       <div class="logo">B</div>
       <div>
         <div class="hd-title">Banna's team</div>
-        <div class="hd-sub">نادي على أي حد باسمه، أو اسأل سؤال عام والكل يرد · قول "ارسم" لو عايز صورة</div>
+        <div class="hd-sub">نادي على حد باسمه يرد لوحده · سؤال عام الكل يرد · تطلب شغل/مخرج الفريق كله يتعاون ويطلّعه · "ارسم" للصور</div>
       </div>
     </div>
     <div class="hd-actions">
@@ -183,6 +186,7 @@
       <button class="chip" type="button">اشرحلي الفرق بين الذكاء الاصطناعي والتعلم الآلي ببساطة</button>
       <button class="chip" type="button">اقترح ٣ أفكار لفيديو إنجليزي قصير</button>
       <button class="chip" type="button">إيه أسرع طريقة أراجع بيها معادلة الضريبة؟</button>
+      <button class="chip" type="button">اكتبلي سكريبت فيديو ٣٠ ثانية عن الألوان</button>
       <button class="chip" type="button">ارسم قطة صغيرة كرتون بألوان هادية</button>
     </div>
   </div>
@@ -248,10 +252,12 @@
   var GROQ_MODELS = ['openai/gpt-oss-120b','qwen/qwen3.8-27b','openai/gpt-oss-20b','allam-2-7b'];
   var FAST_MODEL = { gemini:'gemini-3.5-flash-lite', groq:'qwen/qwen3.8-27b' };
   var OR_MODELS = ['nvidia/nemotron-3-ultra-550b-a55b:free','nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','liquid/lfm-3-1.7b:free'];
-  var KIND_LABEL = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter', image:'Image' };
-  var KIND_NAME = { gemini:'جيم', groq:'روك', openrouter:'نيمو', image:'رسّام' };
-  var KIND_COLOR = { gemini:'#9d8bff', groq:'#ff7a66', openrouter:'#4cc9f0', image:'#f4b942' };
-  var KIND_AV = { gemini:'G', groq:'Q', openrouter:'O', image:'✎' };
+  var KIND_LABEL = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter', image:'Image', team:'Team' };
+  var KIND_NAME = { gemini:'جيم', groq:'روك', openrouter:'نيمو', image:'رسّام', team:'الفريق' };
+  var KIND_COLOR = { gemini:'#9d8bff', groq:'#ff7a66', openrouter:'#4cc9f0', image:'#f4b942', team:'#7bd88f' };
+  var KIND_AV = { gemini:'G', groq:'Q', openrouter:'O', image:'✎', team:'★' };
+  var TEAM = { id:'team', kind:'team', name:'الفريق', model:'تعاون' };
+  var NL = '\n';
   var ALIASES = {
     gemini: ['جيم','جيميني','gemini'],
     groq: ['روك','جروك','groq'],
@@ -308,6 +314,51 @@
     return painters.length ? painters : hit;
   }
 
+  var ACTION_WORDS = ['اعمل','اعملي','اكتب','اكتبلي','اكتبي','جهز','جهزلي','جهزي','طلع','طلعي','سوي','رتب','نظم','خطط','سكريبت','برومبت','تصميم','قائمه','ليسته','ايميل','رساله','بوست','كابشن','سلايدات','ملخص','لخص','لخصلي','ترجم','حول','حسن','طور','راجع','صحح','جدول','خطه','مخرج','اعداد','تجهيز'];
+  var Q_WORDS = ['ايه','ليه','ازاي','امتي','فين','مين','هل','كام','الفرق','معني','اشرح','وضح','اقترح','ليه'];
+  function needsDeliverable(text){
+    var t = norm(text).trim();
+    var first = t.split(' ')[0].replace(/[؟?!.،:]/g,'');
+    if (Q_WORDS.indexOf(first)!==-1) return false;
+    for (var i=0;i<ACTION_WORDS.length;i++){ if (t.indexOf(ACTION_WORDS[i])!==-1) return true; }
+    return false;
+  }
+  function contribSys(m, request){
+    return [
+      'إنت '+m.name+'، موديل '+(KIND_LABEL[m.kind]||m.kind)+'، وعضو في فريق شغّال مع محمد.',
+      'محمد طلب مخرج/شغل جاهز: "'+String(request).slice(0,300)+'"',
+      'قدّم مساهمتك إنت بس في الجزء اللي إنت شاطر فيه: ٣ لـ ٥ نقاط عملية أو نص قصير جاهز.',
+      'متعملش المخرج كامل، ومتكررش اللي ممكن زميلك يقوله. ركّز على إضافة مختلفة.',
+      'بالمصري، من غير مقدمات ومن غير ذكر إنك عضو فريق.'
+    ].join('\n');
+  }
+  function reviewSys(m, request){
+    return [
+      'إنت '+m.name+' في فريق. محمد طلب: "'+String(request).slice(0,240)+'"',
+      'شوف مساهمتك ومساهمات باقي الأعضاء، واعمل مراجعة نقدية سريعة:',
+      '١) إيه الغلط أو الناقص في مساهمتك ومساهمتهم؟ ٢) إيه أحسن حاجة في مساهمتهم تاخدها؟ ٣) اكتب النسخة المحسّنة من الجزء بتاعك في ٣ لـ ٥ نقاط.',
+      'كن صريح في النقد، ومجاملش. بالمصري، من غير مقدمات، ومتكتبش المخرج النهائي كامل.'
+    ].join(NL);
+  }
+  function addReview(nodes,id,text){
+    var n=nodes[id]; if (!n||!text) return;
+    var d=document.createElement('div'); d.className='rev';
+    var b=document.createElement('b'); b.textContent='مراجعة بعد ما شاف الفريق:';
+    d.appendChild(b);
+    var sp=document.createElement('div'); sp.innerHTML=mdToHtml(text); d.appendChild(sp);
+    n.txt.parentNode.appendChild(d);
+    scrollDown();
+  }
+  function finalSys(){
+    return [
+      'إنت المنسّق في فريق محمد. عندك طلب محمد ومساهمات الأعضاء.',
+      'طلّع مخرج واحد كامل جاهز للاستخدام والنسخ: منظم بعناوين ونقاط، مكمّل، من غير فراغات.',
+      'لو الطلب نص جاهز (سكريبت/ايميل/برومبت/كابشن) اكتبه كامل جاهز للنسخ زي ما هو.',
+      'من غير ما تذكر أسماء الأعضاء ولا تقول "دي مساهمات الفريق". متكررش الطلب.',
+      'معيار الجودة: المخرج لازم يبقى أحسن من أفضل مساهمة لوحدها. استخدم المراجعات: صحّح الأخطاء، كمّل النواقص، وحّد الأسلوب، ومتكتفيش بلصق ردود.',
+      'بالمصري، ومحمد بيعمل فيديوهات قصيرة لتعليم الإنجليزي لطلبة مصريين فخلي الأمثلة على مقاسهم.'
+    ].join('\n');
+  }
   function sysFor(m){
     return [
       'اسمك في الشات "'+m.name+'". أنت موديل '+(KIND_LABEL[m.kind]||m.kind)+' ('+m.model+').',
@@ -549,8 +600,8 @@
     await loadImage(url);
     cb.image(url, prompt);
   }
-  function callMember(m, key, turns, onDelta){
-    var sys = sysFor(m);
+  function callMember(m, key, turns, onDelta, sysOverride){
+    var sys = sysOverride || sysFor(m);
     if (m.kind==='gemini') return geminiAnswer(key, m.model, turns, m.id, sys, onDelta);
     if (m.kind==='groq') return openaiLike({base:'https://api.groq.com/openai/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'Groq', stream:true, fallback:GROQ_MODELS});
     if (m.kind==='openrouter') return openaiLike({base:'https://openrouter.ai/api/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'OpenRouter', stream:false, fallback:OR_MODELS, extra:{'HTTP-Referer':location.origin,'X-Title':"Banna's team"}});
@@ -632,6 +683,7 @@
         var ids = [];
         for (var j=i+1;j<saved.length && saved[j].speaker!=='user';j++) ids.push(saved[j].speaker);
         var responders = list.filter(function(m){ return ids.indexOf(m.id)!==-1; });
+        if (ids.indexOf('team')!==-1) responders = responders.concat([TEAM]);
         nodes = addTurn(t.text, responders);
       } else if (nodes && nodes[t.speaker]){
         nodes[t.speaker].pend.style.display='none';
@@ -648,11 +700,57 @@
     var k = keys(), list = members();
     if (!list.filter(function(m){ return m.kind==='image' || k[m.kind]; }).length){ openSheet(); return; }
     var called = targetsFor(text);
+    var teamMode = !called.length && needsDeliverable(text);
     var responders = called.length ? called : list.filter(function(m){ return m.kind!=='image'; });
+    if (teamMode) responders = responders.concat([TEAM]);
     busy=true; sendBtn.disabled=true; input.value=''; input.style.height='auto';
     var nodes = addTurn(text, responders);
     var turns = history.slice(-40).concat([{speaker:'user', text:text}]);
     history.push({speaker:'user', text:text}); saveChat();
+    if (teamMode){
+      try {
+        var contributors = list.filter(function(m){ return m.kind!=='image' && k[m.kind]; });
+        if (!contributors.length){ fail(nodes, 'team', 'محتاج مفتاح واحد على الأقل — افتح الإعدادات'); }
+        else {
+          var parts = [];
+          await Promise.all(contributors.map(function(m){
+            return callMember(m, k[m.kind], turns, function(t){ delta(nodes, m.id, t); }, contribSys(m, text))
+              .then(function(){ finish(nodes, m.id); var raw = nodes[m.id].raw;
+                if (raw){ parts.push({id:m.id, name:m.name, text:raw}); history.push({speaker:m.id, name:m.name, text:raw}); } })
+              .catch(function(e){ fail(nodes, m.id, e.message||'مشكلة'); });
+          }));
+          saveChat();
+          if (!parts.length){ fail(nodes, 'team', 'محدش قدر يساهم دلوقتي — جرب تاني'); }
+          else {
+            var reviews = [];
+            await Promise.all(contributors.map(function(m){
+              var mine = parts.filter(function(x){ return x.id===m.id; })[0];
+              var others = parts.filter(function(x){ return x.id!==m.id; });
+              if (!others.length) return Promise.resolve();
+              var revText = ['طلب محمد:', text, '', 'مساهمتك:', (mine?mine.text:'(مفيش)'), '',
+                'مساهمات باقي الفريق:', others.map(function(x){ return '— '+x.name+': '+x.text; }).join(NL)].join(NL);
+              var acc = '';
+              return callMember(m, k[m.kind], [{speaker:'user', text:revText}], function(t){ acc += t; }, reviewSys(m, text))
+                .then(function(){ var v=(acc||'').trim();
+                  if (v){ reviews.push({name:m.name, text:v}); addReview(nodes, m.id, v); history.push({speaker:m.id, name:m.name, text:v}); } })
+                .catch(function(){});
+            }));
+            saveChat();
+            var order = {gemini:0, groq:1, openrouter:2};
+            var boss = contributors.slice().sort(function(a,b){ return (order[a.kind]||9)-(order[b.kind]||9); })[0];
+            var bossMember = { id:'team', kind:boss.kind, model:(boss.kind==='gemini'?GEMINI_MODELS[0]:boss.model), name:TEAM.name };
+            var combineText = ['طلب محمد:', text, '', 'مساهمات الفريق:', parts.map(function(x){ return '— '+x.name+':'+NL+x.text; }).join(NL+NL),
+              (reviews.length ? (NL+NL+'مراجعات الفريق لبعضه (نقد وتصحيح):'+NL+reviews.map(function(r){ return '— '+r.name+':'+NL+r.text; }).join(NL+NL)) : '')].join(NL);
+            try {
+              await callMember(bossMember, k[boss.kind], [{speaker:'user', text:combineText}], function(t){ delta(nodes, 'team', t); }, finalSys());
+              finish(nodes, 'team');
+              if (nodes['team'].raw){ history.push({speaker:'team', name:TEAM.name, text:nodes['team'].raw}); saveChat(); }
+            } catch(e){ fail(nodes, 'team', e.message||'مشكلة في التجميع'); }
+          }
+        }
+      } finally { busy=false; sendBtn.disabled=false; scrollDown(); }
+      return;
+    }
     var jobs = responders.map(function(m){
       if (m.kind==='image'){
         var run = function(){
