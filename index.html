@@ -77,6 +77,12 @@
   .text li{margin:2px 0}
   .text .h{font-weight:800;color:#fff;margin:4px 0}
   .text.err{color:#ff9b91;border-color:#4a2b2b;background:#201518}
+  .text img.gen{display:block;width:100%;max-width:100%;border-radius:14px;border:1px solid var(--line);margin:2px 0 6px}
+  .text .cap{font-size:11px;color:var(--muted);line-height:1.6}
+  .text .retry{margin-top:8px;border:1px solid var(--line);background:var(--card);color:var(--txt);font:inherit;font-size:12px;font-weight:700;border-radius:10px;padding:8px 12px;cursor:pointer}
+  .img-status{font-size:11.5px;color:var(--muted);padding:2px 2px 6px}
+  .m-static{flex:1 1 auto;font-size:11.5px;color:var(--muted);padding:6px 0}
+  .field select{flex:1 1 auto;background:transparent;border:0;outline:0;color:var(--txt);font:inherit;font-size:14px;padding:10px 0}
   .pending{display:flex;gap:4px;padding:12px 14px;background:var(--card);border:1px solid var(--line);
     border-radius:6px var(--radius) var(--radius) var(--radius);width:fit-content}
   .pending span{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
@@ -157,7 +163,7 @@
       <div class="logo">B</div>
       <div>
         <div class="hd-title">Banna's team</div>
-        <div class="hd-sub">نادي على أي حد باسمه، أو اسأل سؤال عام والكل يرد</div>
+        <div class="hd-sub">نادي على أي حد باسمه، أو اسأل سؤال عام والكل يرد · قول "ارسم" لو عايز صورة</div>
       </div>
     </div>
     <div class="hd-actions">
@@ -177,6 +183,7 @@
       <button class="chip" type="button">اشرحلي الفرق بين الذكاء الاصطناعي والتعلم الآلي ببساطة</button>
       <button class="chip" type="button">اقترح ٣ أفكار لفيديو إنجليزي قصير</button>
       <button class="chip" type="button">إيه أسرع طريقة أراجع بيها معادلة الضريبة؟</button>
+      <button class="chip" type="button">ارسم قطة صغيرة كرتون بألوان هادية</button>
     </div>
   </div>
 </main>
@@ -214,6 +221,8 @@
     <div class="field"><label for="k-openrouter">OpenRouter API key — openrouter.ai</label>
       <div class="row"><input id="k-openrouter" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…" />
       <button class="eye" type="button" data-for="k-openrouter">إظهار</button></div></div>
+    <div class="field"><label for="modeSel">جودة الردود</label>
+      <div class="row"><select id="modeSel"><option value="deep">أعمق وأذكى (أبطأ شوية)</option><option value="fast">أسرع (ردود أخف)</option></select></div></div>
     <button class="btn primary" id="saveKeys" type="button">حفظ المفاتيح</button>
     <div class="section-title">أعضاء الفريق</div>
     <div class="m-list" id="mList"></div>
@@ -234,18 +243,20 @@
 <script>
 (function(){
   'use strict';
-  var LS = { gemini:'banna.team.gemini', groq:'banna.team.groq', openrouter:'banna.team.openrouter', members:'banna.team.members', chat:'banna.team.chat' };
-  var GEMINI_MODELS = ['gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.1-flash-lite','gemini-3.5-flash'];
-  var GROQ_MODELS = ['qwen/qwen3.8-27b','openai/gpt-oss-120b','openai/gpt-oss-20b','allam-2-7b'];
+  var LS = { gemini:'banna.team.gemini', groq:'banna.team.groq', openrouter:'banna.team.openrouter', members:'banna.team.members', chat:'banna.team.chat', mode:'banna.team.mode' };
+  var GEMINI_MODELS = ['gemini-3.5-flash','gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.1-flash-lite'];
+  var GROQ_MODELS = ['openai/gpt-oss-120b','qwen/qwen3.8-27b','openai/gpt-oss-20b','allam-2-7b'];
+  var FAST_MODEL = { gemini:'gemini-3.5-flash-lite', groq:'qwen/qwen3.8-27b' };
   var OR_MODELS = ['nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-ultra-550b-a55b:free','particle-ai/particle-1:free','liquid/lfm-3-1.7b:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
-  var KIND_LABEL = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter' };
-  var KIND_NAME = { gemini:'جيم', groq:'روك', openrouter:'نيمو' };
-  var KIND_COLOR = { gemini:'#9d8bff', groq:'#ff7a66', openrouter:'#4cc9f0' };
-  var KIND_AV = { gemini:'G', groq:'Q', openrouter:'O' };
+  var KIND_LABEL = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter', image:'Image' };
+  var KIND_NAME = { gemini:'جيم', groq:'روك', openrouter:'نيمو', image:'رسّام' };
+  var KIND_COLOR = { gemini:'#9d8bff', groq:'#ff7a66', openrouter:'#4cc9f0', image:'#f4b942' };
+  var KIND_AV = { gemini:'G', groq:'Q', openrouter:'O', image:'✎' };
   var ALIASES = {
     gemini: ['جيم','جيميني','gemini'],
     groq: ['روك','جروك','groq'],
-    openrouter: ['نيمو','نيموترون','nemotron','openrouter']
+    openrouter: ['نيمو','نيموترون','nemotron','openrouter'],
+    image: ['رسام','ارسم','ارسملي','رسم','رسمة','صور','صورة','صوّر','image','draw']
   };
 
   var log = document.getElementById('log');
@@ -260,18 +271,21 @@
   var busy = false;
 
   function keys(){ return { gemini: localStorage.getItem(LS.gemini)||'', groq: localStorage.getItem(LS.groq)||'', openrouter: localStorage.getItem(LS.openrouter)||'' }; }
+  function mode(){ try { return localStorage.getItem(LS.mode)==='fast' ? 'fast' : 'deep'; } catch(e){ return 'deep'; } }
   function saveChat(){ try { localStorage.setItem(LS.chat, JSON.stringify(history.slice(-200))); } catch(e){} }
   function loadChat(){ try { var v = JSON.parse(localStorage.getItem(LS.chat)||'[]'); return Array.isArray(v)?v:[]; } catch(e){ return []; } }
 
   function defaultMembers(){ return [
     { id:'mg', kind:'gemini', model:GEMINI_MODELS[0], name:KIND_NAME.gemini },
     { id:'mq', kind:'groq', model:GROQ_MODELS[0], name:KIND_NAME.groq },
-    { id:'mo', kind:'openrouter', model:OR_MODELS[0], name:KIND_NAME.openrouter }
+    { id:'mo', kind:'openrouter', model:OR_MODELS[0], name:KIND_NAME.openrouter },
+    { id:'mr', kind:'image', model:'flux', name:KIND_NAME.image }
   ]; }
   function members(){
     var list = null;
     try { var v = JSON.parse(localStorage.getItem(LS.members)||'null'); if (Array.isArray(v)&&v.length) list = v; } catch(e){}
     if (!list) list = defaultMembers();
+    if (!list.filter(function(m){ return m.kind==='image'; }).length) list = list.concat([{ id:'mr', kind:'image', model:'flux', name:KIND_NAME.image }]);
     list.forEach(function(m){ if (!m.name) m.name = KIND_NAME[m.kind] || KIND_LABEL[m.kind] || 'عضو'; });
     return list;
   }
@@ -290,16 +304,20 @@
       var names = [m.name].concat(ALIASES[m.kind]||[]).map(norm).filter(Boolean);
       for (var i=0;i<names.length;i++){ if (t.indexOf(names[i])!==-1){ hit.push(m); return; } }
     });
-    return hit;
+    var painters = hit.filter(function(m){ return m.kind==='image'; });
+    return painters.length ? painters : hit;
   }
 
   function sysFor(m){
     return [
       'اسمك في الشات "'+m.name+'". أنت موديل '+(KIND_LABEL[m.kind]||m.kind)+' ('+m.model+').',
-      'محمد مصري وبيكتب بالمصري. ردودك قصيرة وعملية بالمصري، من غير مقدمات ولا مجاملات.',
+      'محمد مصري وبيكتب بالمصري. ردودك بالمصري، قصيرة وعملية، من غير مقدمات ولا مجاملات.',
       'محمد بيعمل فيديوهات قصيرة لتعليم الإنجليزي (English Bites) لطلبة مصريين، فالأمثلة تبقى على مقاس الطلبة.',
       'عنده مساعد اسمه "أنستنكت" هو اللي مدبّرله الشغل ده.',
-      'قواعد الرد: لو محمد نادى على عضو باسمه، العضو ده بس هو اللي يرد، والباقي ما بيردّوش خالص (ولا اعتذار ولا "إنت مش بتكلمني"). لو السؤال عام من غير أسماء، كل الأعضاء يردّوا.',
+      'قواعد الرد: لو محمد نادى على عضو باسمه، العضو ده بس هو اللي يرد، والباقي ما بيردّوش خالص. لو السؤال عام من غير أسماء، كل الأعضاء يردّوا.',
+      'متقولش "مش عارف" ولا "مش قادر" ولا "كلموديل ذكاء اصطناعي". الصور بيرسمها عضو اسمه "رسّام". لو معلومة مش متأكد منها قول بصراحة إنك مش متأكد واقترح أقرب حل عملي.',
+      'ابدأ الإجابة على طول: ممنوع "بالتأكيد" و"سؤال رائع" و"أتمنى يكون ده مفيد". متعيدش صياغة سؤال محمد قبل ما تجاوب.',
+      'لو الإجابة خطوات، اكتبها نقاط قصيرة، وكل نقطة فيها فعل عملي. لو الموضوع في شغل محمد، اربطه بفيديو إنجليزي قصير لطلبة مصريين.',
       'بتشوف كلام باقي الأعضاء في السياق عشان تفهم المحادثة، بس متعلّقش على مين اتكلم مع مين.'
     ].join('\n');
   }
@@ -308,7 +326,7 @@
     var k = keys(); dotsEl.innerHTML = '';
     members().forEach(function(m){
       var d = document.createElement('i');
-      d.className = 'dot ' + (k[m.kind]?'on':'off');
+      d.className = 'dot ' + ((m.kind==='image'||k[m.kind])?'on':'off');
       d.title = m.name+' · '+m.model;
       dotsEl.appendChild(d);
     });
@@ -320,7 +338,9 @@
       var dot = document.createElement('span'); dot.className='m-dot'; dot.style.background = KIND_COLOR[m.kind]||'#8b95a7';
       var name = document.createElement('input'); name.className='m-name-in'; name.value = m.name||''; name.style.width='56px';
       name.addEventListener('change', function(){ var cur = members(); cur[i].name = name.value.trim()||KIND_NAME[cur[i].kind]||'عضو'; setMembers(cur); renderMembers(); });
-      var inp = document.createElement('input'); inp.value = m.model||''; inp.setAttribute('spellcheck','false');
+      var inp;
+      if (m.kind==='image'){ inp = document.createElement('span'); inp.className='m-static'; inp.textContent='رسم مجاني — من غير مفتاح'; }
+      else { inp = document.createElement('input'); inp.value = m.model||''; inp.setAttribute('spellcheck','false'); }
       inp.addEventListener('change', function(){ var cur = members(); cur[i].model = inp.value.trim(); setMembers(cur); });
       var del = document.createElement('button'); del.className='m-del'; del.type='button'; del.textContent='✕'; del.title='إزالة';
       del.addEventListener('click', function(){ var cur = members().filter(function(x){ return x.id!==m.id; }); if (!cur.length) return; setMembers(cur); renderMembers(); });
@@ -353,6 +373,18 @@
     });
     renderDots(); statusLine.textContent = 'اتحفظ.';
   });
+  var modeSel = document.getElementById('modeSel');
+  function applyMode(md){
+    try { localStorage.setItem(LS.mode, md); } catch(e){}
+    var cur = members();
+    cur.forEach(function(m){
+      if (m.kind==='gemini' && GEMINI_MODELS.indexOf(m.model)!==-1) m.model = (md==='fast' ? FAST_MODEL.gemini : GEMINI_MODELS[0]);
+      if (m.kind==='groq' && GROQ_MODELS.indexOf(m.model)!==-1) m.model = (md==='fast' ? FAST_MODEL.groq : GROQ_MODELS[0]);
+    });
+    setMembers(cur); renderMembers();
+  }
+  modeSel.value = mode();
+  modeSel.addEventListener('change', function(){ applyMode(modeSel.value); });
   document.getElementById('clearChat').addEventListener('click', function(){
     history = []; saveChat(); log.querySelectorAll('.turn').forEach(function(t){ t.remove(); }); empty.style.display=''; closeSheet();
   });
@@ -368,6 +400,7 @@
     var out=[], buf=[];
     function flush(){ if (buf.length){ out.push({role:'user', text:buf.join('\n\n')}); buf=[]; } }
     turns.forEach(function(t){
+      if (!t.text) return;
       if (t.speaker===meId){
         flush(); var last = out[out.length-1];
         if (last && last.role==='assistant') last.text += '\n\n'+t.text; else out.push({role:'assistant', text:t.text});
@@ -447,11 +480,51 @@
       if (typeof d==='string'&&d) o.onDelta(d);
     });
   }
+  function imgUrl(prompt, seed){
+    return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+
+      '?width=1024&height=1024&nologo=true&model=flux&referrer=bannateam&seed='+seed;
+  }
+  async function imagePrompt(text){
+    var gk = keys().gemini; if (!gk) return text;
+    try {
+      var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+        method:'POST', headers:{'content-type':'application/json','x-goog-api-key':gk},
+        body: JSON.stringify({
+          systemInstruction:{parts:[{text:'Turn the Arabic request into ONE short English image prompt, max 40 words. Describe subject, style and mood. Output only the prompt: no quotes, no explanation, no lists.'}]},
+          contents:[{role:'user',parts:[{text:text}]}],
+          generationConfig:{temperature:0.9,maxOutputTokens:200}
+        })
+      });
+      if (!res.ok) return text;
+      var j = await res.json();
+      var c = (j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+      var out = c.map(function(p){ return p.text||''; }).join(' ').trim().replace(/^["'\s]+|["'\s]+$/g,'');
+      return out ? out.slice(0,300) : text;
+    } catch(e){ return text; }
+  }
+  function loadImage(url){
+    return new Promise(function(resolve, reject){
+      var im = new Image(), done = false;
+      var to = setTimeout(function(){ if (!done){ done = true; reject(new Error('timeout')); } }, 75000);
+      im.onload = function(){ if (done) return; done = true; clearTimeout(to); resolve(url); };
+      im.onerror = function(){ if (done) return; done = true; clearTimeout(to); reject(new Error('fail')); };
+      im.src = url;
+    });
+  }
+  async function makeImage(text, cb){
+    if (cb.status) cb.status('بجهّز وصف الصورة…');
+    var prompt = await imagePrompt(text);
+    if (cb.status) cb.status('برسم… استنى شوية');
+    var url = imgUrl(prompt, Math.floor(Math.random()*1e9));
+    await loadImage(url);
+    cb.image(url, prompt);
+  }
   function callMember(m, key, turns, onDelta){
     var sys = sysFor(m);
     if (m.kind==='gemini') return geminiAnswer(key, m.model, turns, m.id, sys, onDelta);
     if (m.kind==='groq') return openaiLike({base:'https://api.groq.com/openai/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'Groq'});
     if (m.kind==='openrouter') return openaiLike({base:'https://openrouter.ai/api/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'OpenRouter', extra:{'HTTP-Referer':location.origin,'X-Title':"Banna's team"}});
+    if (m.kind==='image') return makeImage('', {});
     return Promise.reject(new Error('نوع عضو غير معروف'));
   }
   function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -487,14 +560,34 @@
       var av=document.createElement('div'); av.className='av'; av.textContent = KIND_AV[m.kind]||'?'; av.style.background = KIND_COLOR[m.kind]||'#8b95a7';
       var body=document.createElement('div'); body.className='body';
       var name=document.createElement('div'); name.className='name'; name.textContent = m.name; name.style.color = KIND_COLOR[m.kind]||'var(--txt)';
-      if (m.model){ var sm=document.createElement('small'); sm.textContent='· '+m.model; name.appendChild(sm); }
+      if (m.kind==='image'){ var sm2=document.createElement('small'); sm2.textContent='· رسم مجاني'; name.appendChild(sm2); }
+      else if (m.model){ var sm=document.createElement('small'); sm.textContent='· '+m.model; name.appendChild(sm); }
       var txt=document.createElement('div'); txt.className='text';
       var pend=document.createElement('div'); pend.className='pending'; pend.innerHTML='<span></span><span></span><span></span>';
-      body.appendChild(name); body.appendChild(pend); body.appendChild(txt);
+      var st=document.createElement('div'); st.className='img-status'; st.hidden=true;
+      body.appendChild(name); body.appendChild(pend); body.appendChild(st); body.appendChild(txt);
       msg.appendChild(av); msg.appendChild(body); replies.appendChild(msg);
-      nodes[m.id] = {txt:txt, pend:pend, raw:'', name:m.name};
+      nodes[m.id] = {txt:txt, pend:pend, st:st, raw:'', name:m.name};
     });
     return nodes;
+  }
+  function showImage(nodes,id,url,prompt){
+    var n=nodes[id]; if (!n) return;
+    n.pend.style.display='none'; if (n.st) n.st.hidden=true;
+    n.txt.classList.remove('cursor'); n.txt.classList.remove('err'); n.txt.innerHTML='';
+    var im=document.createElement('img'); im.className='gen'; im.src=url; im.alt=prompt||'صورة';
+    n.txt.appendChild(im);
+    if (prompt){ var cap=document.createElement('div'); cap.className='cap'; cap.textContent='الوصف: '+prompt; n.txt.appendChild(cap); }
+    n.imgUrl=url; n.imgPrompt=prompt; scrollDown();
+  }
+  function imgFail(nodes,id,onRetry){
+    var n=nodes[id]; if (!n) return;
+    n.pend.style.display='none'; if (n.st) n.st.hidden=true;
+    n.txt.classList.remove('cursor'); n.txt.classList.add('err'); n.txt.innerHTML='';
+    var p=document.createElement('div'); p.textContent='مقدرتش أرسم دلوقتي. خدمة الرسم المجانية بتسمح بصورة كل ٤٥ ثانية تقريبًا — استنى شوية واضغط "جرب تاني".';
+    var b=document.createElement('button'); b.className='retry'; b.type='button'; b.textContent='جرب تاني';
+    b.addEventListener('click', function(){ n.txt.classList.remove('err'); n.txt.innerHTML=''; onRetry(); });
+    n.txt.appendChild(p); n.txt.appendChild(b);
   }
   function delta(nodes,id,text){ var n=nodes[id]; if (!n) return; n.pend.style.display='none'; n.raw+=text; n.txt.innerHTML=mdToHtml(n.raw); n.txt.classList.add('cursor'); scrollDown(); }
   function finish(nodes,id){ var n=nodes[id]; if (!n) return; n.txt.classList.remove('cursor'); n.pend.style.display='none'; if (!n.raw){ n.txt.textContent='مفيش رد'; n.txt.classList.add('err'); } }
@@ -512,6 +605,7 @@
         nodes = addTurn(t.text, responders);
       } else if (nodes && nodes[t.speaker]){
         nodes[t.speaker].pend.style.display='none';
+        if (t.image){ showImage(nodes, t.speaker, t.image, t.prompt); return; }
         nodes[t.speaker].raw = t.text;
         nodes[t.speaker].txt.innerHTML = mdToHtml(t.text);
       }
@@ -522,7 +616,7 @@
   async function send(){
     var text = input.value.trim(); if (!text||busy) return;
     var k = keys(), list = members();
-    if (!list.filter(function(m){ return k[m.kind]; }).length){ openSheet(); return; }
+    if (!list.filter(function(m){ return m.kind==='image' || k[m.kind]; }).length){ openSheet(); return; }
     var called = targetsFor(text);
     var responders = called.length ? called : list;
     busy=true; sendBtn.disabled=true; input.value=''; input.style.height='auto';
@@ -530,6 +624,20 @@
     var turns = history.slice(-40).concat([{speaker:'user', text:text}]);
     history.push({speaker:'user', text:text}); saveChat();
     var jobs = responders.map(function(m){
+      if (m.kind==='image'){
+        var run = function(){
+          nodes[m.id].imgUrl=null;
+          nodes[m.id].pend.style.display='';
+          if (nodes[m.id].st){ nodes[m.id].st.hidden=false; nodes[m.id].st.textContent='بجهّز وصف الصورة…'; }
+          return makeImage(text, {
+            status:function(s){ if (nodes[m.id].st) nodes[m.id].st.textContent=s; },
+            image:function(url,prompt){ showImage(nodes, m.id, url, prompt); }
+          }).then(function(){
+            if (nodes[m.id].imgUrl){ history.push({speaker:m.id, name:m.name, image:nodes[m.id].imgUrl, prompt:nodes[m.id].imgPrompt}); saveChat(); }
+          }).catch(function(){ imgFail(nodes, m.id, run); });
+        };
+        return run();
+      }
       if (!k[m.kind]){ fail(nodes, m.id, 'مفتاح '+KIND_LABEL[m.kind]+' مش محفوظ — افتح الإعدادات'); return Promise.resolve(); }
       return callMember(m, k[m.kind], turns, function(t){ delta(nodes, m.id, t); })
         .then(function(){
