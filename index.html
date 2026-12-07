@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Banna's team" />
 <title>Banna's team</title>
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f6bff'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' font-weight='700' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E" />
 <style>
   :root{
@@ -101,6 +104,14 @@
     box-shadow:0 4px 14px rgba(47,107,255,.35)}
   button.send:disabled{opacity:.45;box-shadow:none;cursor:default}
   .hint{text-align:center;font-size:10.5px;color:#5f6879;margin-top:7px}
+  .install{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:9px;
+    border:1px solid #2b3a63;border-radius:14px;padding:10px;font:inherit;font-size:13px;font-weight:700;
+    color:#dbe6ff;background:linear-gradient(135deg,rgba(47,107,255,.22),rgba(139,92,246,.22));cursor:pointer}
+  .install:active{transform:scale(.99)}
+  .ios-hint{display:flex;align-items:flex-start;gap:8px;margin-bottom:9px;padding:9px 11px;border-radius:12px;
+    background:#141a26;border:1px solid var(--line);font-size:11.5px;color:#aab4c6;line-height:1.6}
+  .ios-hint b{color:#e9edf5}
+  .ios-hint button{margin-inline-start:auto;border:0;background:transparent;color:#6d7688;font-size:14px;cursor:pointer}
 
   /* settings sheet */
   .sheet{position:fixed;inset:0;background:rgba(6,8,12,.72);backdrop-filter:blur(6px);z-index:50;
@@ -170,6 +181,15 @@
 </main>
 
 <footer>
+  <button class="install" id="installBtn" type="button" hidden>ثبّت التطبيق على الشاشة الرئيسية</button>
+  <div class="ios-hint" id="genericHint" hidden>
+    <span>من قائمة المتصفح <b>⋮</b> اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.</span>
+    <button id="genericClose" type="button" aria-label="قفل">✕</button>
+  </div>
+  <div class="ios-hint" id="iosHint" hidden>
+    <span>على الآيفون: اضغط زر <b>المشاركة</b> تحت، وبعدين <b>إضافة إلى الشاشة الرئيسية</b>.</span>
+    <button id="iosClose" type="button" aria-label="قفل">✕</button>
+  </div>
   <div class="composer">
     <textarea id="input" rows="1" placeholder="اكتب رسالتك…" enterkeyhint="send"></textarea>
     <button class="send" id="send" type="button" aria-label="إرسال">
@@ -525,6 +545,39 @@
   input.addEventListener('keydown', function(e){ if (e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send(); } });
   input.addEventListener('input', function(){ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
   document.querySelectorAll('.chip').forEach(function(c){ c.addEventListener('click', function(){ input.value=c.textContent.trim(); input.dispatchEvent(new Event('input')); input.focus(); }); });
+  if ('serviceWorker' in navigator){
+    window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js').catch(function(){}); });
+  }
+  var installBtn = document.getElementById('installBtn');
+  var iosHint = document.getElementById('iosHint');
+  var genericHint = document.getElementById('genericHint');
+  var deferredPrompt = null;
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function isOff(key){ try { return localStorage.getItem(key) === 'off'; } catch(e){ return false; } }
+  function setOff(key){ try { localStorage.setItem(key, 'off'); } catch(e){} }
+
+  if (!standalone && !isOff('banna.team.installHidden')) installBtn.hidden = false;
+  if (isIOS && !standalone && !isOff('banna.team.iosHint')) iosHint.hidden = false;
+
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferredPrompt = e; });
+  installBtn.addEventListener('click', function(){
+    if (deferredPrompt){
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function(res){
+        deferredPrompt = null;
+        if (res && res.outcome === 'accepted'){ installBtn.hidden = true; setOff('banna.team.installHidden'); }
+      });
+      return;
+    }
+    if (isIOS) iosHint.hidden = false; else genericHint.hidden = false;
+  });
+  window.addEventListener('appinstalled', function(){
+    installBtn.hidden = true; iosHint.hidden = true; genericHint.hidden = true; setOff('banna.team.installHidden');
+  });
+  document.getElementById('iosClose').addEventListener('click', function(){ iosHint.hidden = true; setOff('banna.team.iosHint'); });
+  document.getElementById('genericClose').addEventListener('click', function(){ genericHint.hidden = true; });
+
   renderDots(); replay();
   var kk = keys(); if (!kk.gemini && !kk.groq && !kk.openrouter) openSheet();
 })();
