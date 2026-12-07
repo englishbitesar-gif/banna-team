@@ -414,7 +414,7 @@
       var av=document.createElement('div'); av.className='av'; av.textContent = KIND_AV[m.kind]||'?'; av.style.background = KIND_COLOR[m.kind]||'#8b95a7';
       var body=document.createElement('div'); body.className='body';
       var name=document.createElement('div'); name.className='name'; name.textContent = memberLabel(m); name.style.color = KIND_COLOR[m.kind]||'var(--txt)';
-      if (m.model){ var sm=document.createElement('small'); sm.textContent=m.model; name.appendChild(sm); }
+      if (m.model){ var sm=document.createElement('small'); sm.textContent='· '+m.model; name.appendChild(sm); }
       var txt=document.createElement('div'); txt.className='text';
       var pend=document.createElement('div'); pend.className='pending'; pend.innerHTML='<span></span><span></span><span></span>';
       body.appendChild(name); body.appendChild(pend); body.appendChild(txt);
