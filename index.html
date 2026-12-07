@@ -31,7 +31,7 @@
   .logo{width:30px;height:30px;border-radius:10px;flex:0 0 auto;
     background:linear-gradient(135deg,#2f6bff,#8b5cf6);display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
   .hd-title{font-size:16.5px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
-  .hd-sub{font-size:11px;color:var(--muted);margin-top:2px}
+  .hd-sub{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.45;max-width:210px}
   .hd-actions{margin-inline-start:auto;display:flex;align-items:center;gap:8px}
   .dots{display:flex;gap:5px;align-items:center}
   .dot{width:8px;height:8px;border-radius:50%;background:#4a5468;display:block}
@@ -144,7 +144,7 @@
       <div class="logo">B</div>
       <div>
         <div class="hd-title">Banna's team</div>
-        <div class="hd-sub">رسالة واحدة، والفريق كله يرد</div>
+        <div class="hd-sub">نادي على أي حد باسمه، أو اسأل سؤال عام والكل يرد</div>
       </div>
     </div>
     <div class="hd-actions">
@@ -197,6 +197,7 @@
     <div class="m-list" id="mList"></div>
     <div class="add-row">
       <select id="newKind"><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select>
+      <input id="newName" placeholder="الاسم" />
       <input id="newModel" placeholder="model id" spellcheck="false" />
       <button id="addMember" type="button">إضافة</button>
     </div>
@@ -216,9 +217,14 @@
   var GROQ_MODELS = ['qwen/qwen3.8-27b','openai/gpt-oss-120b','openai/gpt-oss-20b','allam-2-7b'];
   var OR_MODELS = ['nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-ultra-550b-a55b:free','particle-ai/particle-1:free','liquid/lfm-3-1.7b:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
   var KIND_LABEL = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter' };
+  var KIND_NAME = { gemini:'جيم', groq:'روك', openrouter:'نيمو' };
   var KIND_COLOR = { gemini:'#9d8bff', groq:'#ff7a66', openrouter:'#4cc9f0' };
   var KIND_AV = { gemini:'G', groq:'Q', openrouter:'O' };
-  var SYS = ["أنت مشارك في محادثة جماعية على تطبيق شات اسمه Banna's team.",'في المحادثة: محمد (المستخدم) وأنت ومساعدين تانيين (كل رد بيظهر باسم صاحبه).','رد بالعربية المصرية البسيطة، مختصر ومباشر، ولو السؤال محتاج دقة قول اللي متأكد منه بوضوح.','متكلمش بلسان حد تاني، وكل رد ليك لوحده.'].join('\n');
+  var ALIASES = {
+    gemini: ['جيم','جيميني','gemini'],
+    groq: ['روك','جروك','groq'],
+    openrouter: ['نيمو','نيموترون','nemotron','openrouter']
+  };
 
   var log = document.getElementById('log');
   var input = document.getElementById('input');
@@ -234,17 +240,54 @@
   function keys(){ return { gemini: localStorage.getItem(LS.gemini)||'', groq: localStorage.getItem(LS.groq)||'', openrouter: localStorage.getItem(LS.openrouter)||'' }; }
   function saveChat(){ try { localStorage.setItem(LS.chat, JSON.stringify(history.slice(-200))); } catch(e){} }
   function loadChat(){ try { var v = JSON.parse(localStorage.getItem(LS.chat)||'[]'); return Array.isArray(v)?v:[]; } catch(e){ return []; } }
-  function defaultMembers(){ return [{id:'mg',kind:'gemini',model:GEMINI_MODELS[0]},{id:'mq',kind:'groq',model:GROQ_MODELS[0]},{id:'mo',kind:'openrouter',model:OR_MODELS[0]}]; }
-  function members(){ try { var v = JSON.parse(localStorage.getItem(LS.members)||'null'); if (Array.isArray(v)&&v.length) return v; } catch(e){} return defaultMembers(); }
+
+  function defaultMembers(){ return [
+    { id:'mg', kind:'gemini', model:GEMINI_MODELS[0], name:KIND_NAME.gemini },
+    { id:'mq', kind:'groq', model:GROQ_MODELS[0], name:KIND_NAME.groq },
+    { id:'mo', kind:'openrouter', model:OR_MODELS[0], name:KIND_NAME.openrouter }
+  ]; }
+  function members(){
+    var list = null;
+    try { var v = JSON.parse(localStorage.getItem(LS.members)||'null'); if (Array.isArray(v)&&v.length) list = v; } catch(e){}
+    if (!list) list = defaultMembers();
+    list.forEach(function(m){ if (!m.name) m.name = KIND_NAME[m.kind] || KIND_LABEL[m.kind] || 'عضو'; });
+    return list;
+  }
   function setMembers(m){ localStorage.setItem(LS.members, JSON.stringify(m)); renderDots(); }
-  function memberLabel(m){ return KIND_LABEL[m.kind]||m.kind; }
+
+  function norm(s){
+    return String(s||'').toLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g,'')
+      .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+      .replace(/\s+/g,' ');
+  }
+  // Who is being called by name in this message?
+  function targetsFor(text){
+    var t = norm(text), hit = [];
+    members().forEach(function(m){
+      var names = [m.name].concat(ALIASES[m.kind]||[]).map(norm).filter(Boolean);
+      for (var i=0;i<names.length;i++){ if (t.indexOf(names[i])!==-1){ hit.push(m); return; } }
+    });
+    return hit;
+  }
+
+  function sysFor(m){
+    return [
+      'اسمك في الشات "'+m.name+'". أنت موديل '+(KIND_LABEL[m.kind]||m.kind)+' ('+m.model+').',
+      'محمد مصري وبيكتب بالمصري. ردودك قصيرة وعملية بالمصري، من غير مقدمات ولا مجاملات.',
+      'محمد بيعمل فيديوهات قصيرة لتعليم الإنجليزي (English Bites) لطلبة مصريين، فالأمثلة تبقى على مقاس الطلبة.',
+      'عنده مساعد اسمه "أنستنكت" هو اللي مدبّرله الشغل ده.',
+      'قواعد الرد: لو محمد نادى على عضو باسمه، العضو ده بس هو اللي يرد، والباقي ما بيردّوش خالص (ولا اعتذار ولا "إنت مش بتكلمني"). لو السؤال عام من غير أسماء، كل الأعضاء يردّوا.',
+      'بتشوف كلام باقي الأعضاء في السياق عشان تفهم المحادثة، بس متعلّقش على مين اتكلم مع مين.'
+    ].join('\n');
+  }
 
   function renderDots(){
     var k = keys(); dotsEl.innerHTML = '';
     members().forEach(function(m){
       var d = document.createElement('i');
       d.className = 'dot ' + (k[m.kind]?'on':'off');
-      d.title = memberLabel(m)+' · '+m.model;
+      d.title = m.name+' · '+m.model;
       dotsEl.appendChild(d);
     });
   }
@@ -253,7 +296,8 @@
     list.forEach(function(m,i){
       var row = document.createElement('div'); row.className='m-row';
       var dot = document.createElement('span'); dot.className='m-dot'; dot.style.background = KIND_COLOR[m.kind]||'#8b95a7';
-      var name = document.createElement('span'); name.className='m-name'; name.textContent = memberLabel(m);
+      var name = document.createElement('input'); name.className='m-name-in'; name.value = m.name||''; name.style.width='56px';
+      name.addEventListener('change', function(){ var cur = members(); cur[i].name = name.value.trim()||KIND_NAME[cur[i].kind]||'عضو'; setMembers(cur); renderMembers(); });
       var inp = document.createElement('input'); inp.value = m.model||''; inp.setAttribute('spellcheck','false');
       inp.addEventListener('change', function(){ var cur = members(); cur[i].model = inp.value.trim(); setMembers(cur); });
       var del = document.createElement('button'); del.className='m-del'; del.type='button'; del.textContent='✕'; del.title='إزالة';
@@ -292,9 +336,10 @@
   });
   document.getElementById('addMember').addEventListener('click', function(){
     var kind = document.getElementById('newKind').value;
+    var name = document.getElementById('newName').value.trim() || KIND_NAME[kind];
     var model = document.getElementById('newModel').value.trim() || (kind==='gemini'?GEMINI_MODELS[0]:(kind==='groq'?GROQ_MODELS[0]:OR_MODELS[0]));
-    var cur = members(); cur.push({ id:'m'+Date.now().toString(36), kind:kind, model:model }); setMembers(cur);
-    document.getElementById('newModel').value=''; renderMembers();
+    var cur = members(); cur.push({ id:'m'+Date.now().toString(36), kind:kind, model:model, name:name }); setMembers(cur);
+    document.getElementById('newName').value=''; document.getElementById('newModel').value=''; renderMembers();
   });
 
   function splitFor(turns, meId){
@@ -313,8 +358,8 @@
     if (parts[0].role==='assistant') parts.unshift({role:'user', text:'(بداية المحادثة)'});
     return parts.map(function(p){ return { role: p.role==='assistant'?'model':'user', parts:[{text:p.text}] }; });
   }
-  function chatMessages(turns, meId){
-    return [{role:'system',content:SYS}].concat(splitFor(turns,meId).map(function(p){ return {role:p.role, content:p.text}; }));
+  function chatMessages(turns, meId, sys){
+    return [{role:'system',content:sys}].concat(splitFor(turns,meId).map(function(p){ return {role:p.role, content:p.text}; }));
   }
   function makeSseReader(onData){
     var buf='';
@@ -335,10 +380,10 @@
     var reader = res.body.getReader(), dec = new TextDecoder(), parse = makeSseReader(onObj);
     while (true){ var r = await reader.read(); if (r.done) break; parse(dec.decode(r.value,{stream:true})); }
   }
-  async function geminiOnce(key, model, turns, meId, onDelta){
+  async function geminiOnce(key, model, turns, meId, sys, onDelta){
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse';
     var res = await fetch(url, { method:'POST', headers:{'content-type':'application/json','x-goog-api-key':key},
-      body: JSON.stringify({ systemInstruction:{parts:[{text:SYS}]}, contents:geminiContents(turns,meId), generationConfig:{temperature:0.8,maxOutputTokens:2048} }) });
+      body: JSON.stringify({ systemInstruction:{parts:[{text:sys}]}, contents:geminiContents(turns,meId), generationConfig:{temperature:0.8,maxOutputTokens:2048} }) });
     if (!res.ok){
       var t = await res.text().catch(function(){return '';});
       var err = new Error((res.status===400||res.status===403)?'مفتاح Gemini مش صح':'Gemini '+res.status+': '+t.slice(0,100));
@@ -352,10 +397,10 @@
     });
     if (!got) throw new Error('Gemini رجع رد فاضي');
   }
-  async function geminiAnswer(key, model, turns, meId, onDelta){
+  async function geminiAnswer(key, model, turns, meId, sys, onDelta){
     var chain=[model].concat(GEMINI_MODELS.filter(function(m){ return m!==model; })), lastErr=null;
     for (var i=0;i<chain.length;i++){
-      try { return await geminiOnce(key, chain[i], turns, meId, onDelta); }
+      try { return await geminiOnce(key, chain[i], turns, meId, sys, onDelta); }
       catch(e){ lastErr=e; if (e.status===503||e.status===429) continue; throw e; }
     }
     throw lastErr||new Error('Gemini مش متاح دلوقتي');
@@ -364,7 +409,7 @@
     var headers = {'content-type':'application/json', authorization:'Bearer '+o.key};
     if (o.extra) Object.keys(o.extra).forEach(function(h){ headers[h]=o.extra[h]; });
     var res = await fetch(o.base+'/chat/completions', { method:'POST', headers:headers,
-      body: JSON.stringify({ model:o.model, messages:chatMessages(o.turns,o.meId), temperature:0.7, max_tokens:2048, stream:true }) });
+      body: JSON.stringify({ model:o.model, messages:chatMessages(o.turns,o.meId,o.sys), temperature:0.7, max_tokens:2048, stream:true }) });
     if (res.status===429 && !o.retried){ await new Promise(function(r){setTimeout(r,2500);}); o.retried=true; return openaiLike(o); }
     if (!res.ok){
       var t = await res.text().catch(function(){return '';});
@@ -381,15 +426,16 @@
     });
   }
   function callMember(m, key, turns, onDelta){
-    if (m.kind==='gemini') return geminiAnswer(key, m.model, turns, m.id, onDelta);
-    if (m.kind==='groq') return openaiLike({base:'https://api.groq.com/openai/v1', key:key, model:m.model, turns:turns, meId:m.id, onDelta:onDelta, label:'Groq'});
-    if (m.kind==='openrouter') return openaiLike({base:'https://openrouter.ai/api/v1', key:key, model:m.model, turns:turns, meId:m.id, onDelta:onDelta, label:'OpenRouter', extra:{'HTTP-Referer':location.origin,'X-Title':"Banna's team"}});
+    var sys = sysFor(m);
+    if (m.kind==='gemini') return geminiAnswer(key, m.model, turns, m.id, sys, onDelta);
+    if (m.kind==='groq') return openaiLike({base:'https://api.groq.com/openai/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'Groq'});
+    if (m.kind==='openrouter') return openaiLike({base:'https://openrouter.ai/api/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'OpenRouter', extra:{'HTTP-Referer':location.origin,'X-Title':"Banna's team"}});
     return Promise.reject(new Error('نوع عضو غير معروف'));
   }
   function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function inlineMd(t){ return t.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>'); }
   function mdToHtml(raw){
-    var lines = escapeHtml(raw).replace(/\n{3,}/g, '\n\n').split('\n'), out=[], inList=false;
+    var lines = escapeHtml(raw).replace(/\n{3,}/g,'\n\n').split('\n'), out=[], inList=false;
     function closeList(){ if (inList){ out.push('</ul>'); inList=false; } }
     lines.forEach(function(line){
       var m = line.match(/^\s*[-*]\s+(.*)$/);
@@ -402,54 +448,68 @@
     closeList(); return out.join('\n');
   }
   function scrollDown(){ log.scrollTop = log.scrollHeight; }
-  function addTurn(text){
+
+  function addTurn(text, responders){
     empty.style.display='none';
     var turn=document.createElement('div'); turn.className='turn';
     var me=document.createElement('div'); me.className='me';
     var b=document.createElement('div'); b.className='bubble'; b.textContent=text; me.appendChild(b); turn.appendChild(me);
     var replies=document.createElement('div'); replies.className='replies'; turn.appendChild(replies); log.appendChild(turn); scrollDown();
     var nodes={};
-    members().forEach(function(m){
+    (responders||members()).forEach(function(m){
       var msg=document.createElement('div'); msg.className='msg'; msg.setAttribute('data-p', m.id);
       var av=document.createElement('div'); av.className='av'; av.textContent = KIND_AV[m.kind]||'?'; av.style.background = KIND_COLOR[m.kind]||'#8b95a7';
       var body=document.createElement('div'); body.className='body';
-      var name=document.createElement('div'); name.className='name'; name.textContent = memberLabel(m); name.style.color = KIND_COLOR[m.kind]||'var(--txt)';
+      var name=document.createElement('div'); name.className='name'; name.textContent = m.name; name.style.color = KIND_COLOR[m.kind]||'var(--txt)';
       if (m.model){ var sm=document.createElement('small'); sm.textContent='· '+m.model; name.appendChild(sm); }
       var txt=document.createElement('div'); txt.className='text';
       var pend=document.createElement('div'); pend.className='pending'; pend.innerHTML='<span></span><span></span><span></span>';
       body.appendChild(name); body.appendChild(pend); body.appendChild(txt);
       msg.appendChild(av); msg.appendChild(body); replies.appendChild(msg);
-      nodes[m.id] = {txt:txt, pend:pend, raw:''};
+      nodes[m.id] = {txt:txt, pend:pend, raw:'', name:m.name};
     });
     return nodes;
   }
   function delta(nodes,id,text){ var n=nodes[id]; if (!n) return; n.pend.style.display='none'; n.raw+=text; n.txt.innerHTML=mdToHtml(n.raw); n.txt.classList.add('cursor'); scrollDown(); }
   function finish(nodes,id){ var n=nodes[id]; if (!n) return; n.txt.classList.remove('cursor'); n.pend.style.display='none'; if (!n.raw){ n.txt.textContent='مفيش رد'; n.txt.classList.add('err'); } }
   function fail(nodes,id,msg){ var n=nodes[id]; if (!n) return; n.pend.style.display='none'; n.txt.textContent=msg; n.txt.classList.add('err'); }
+
   function replay(){
     var saved = loadChat(); history = saved.slice(); if (!saved.length) return;
-    empty.style.display='none'; var nodes=null;
-    saved.forEach(function(t){
-      if (t.speaker==='user'){ nodes = addTurn(t.text); }
-      else if (nodes && nodes[t.speaker]){ nodes[t.speaker].pend.style.display='none'; nodes[t.speaker].raw=t.text; nodes[t.speaker].txt.innerHTML=mdToHtml(t.text); }
+    empty.style.display='none';
+    var list = members(), nodes = null;
+    saved.forEach(function(t, i){
+      if (t.speaker==='user'){
+        var ids = [];
+        for (var j=i+1;j<saved.length && saved[j].speaker!=='user';j++) ids.push(saved[j].speaker);
+        var responders = list.filter(function(m){ return ids.indexOf(m.id)!==-1; });
+        nodes = addTurn(t.text, responders);
+      } else if (nodes && nodes[t.speaker]){
+        nodes[t.speaker].pend.style.display='none';
+        nodes[t.speaker].raw = t.text;
+        nodes[t.speaker].txt.innerHTML = mdToHtml(t.text);
+      }
     });
     scrollDown();
   }
+
   async function send(){
     var text = input.value.trim(); if (!text||busy) return;
     var k = keys(), list = members();
     if (!list.filter(function(m){ return k[m.kind]; }).length){ openSheet(); return; }
+    var called = targetsFor(text);
+    var responders = called.length ? called : list;
     busy=true; sendBtn.disabled=true; input.value=''; input.style.height='auto';
-    var nodes = addTurn(text);
+    var nodes = addTurn(text, responders);
     var turns = history.slice(-40).concat([{speaker:'user', text:text}]);
     history.push({speaker:'user', text:text}); saveChat();
-    var jobs = list.map(function(m){
-      if (!k[m.kind]){ fail(nodes, m.id, 'مفتاح '+memberLabel(m)+' مش محفوظ — افتح الإعدادات'); return Promise.resolve(); }
+    var jobs = responders.map(function(m){
+      if (!k[m.kind]){ fail(nodes, m.id, 'مفتاح '+KIND_LABEL[m.kind]+' مش محفوظ — افتح الإعدادات'); return Promise.resolve(); }
       return callMember(m, k[m.kind], turns, function(t){ delta(nodes, m.id, t); })
         .then(function(){
           finish(nodes, m.id);
           var raw = nodes[m.id].raw;
-          if (raw && !nodes[m.id].txt.classList.contains('err')){ history.push({speaker:m.id, name:memberLabel(m), text:raw}); saveChat(); }
+          if (raw && !nodes[m.id].txt.classList.contains('err')){ history.push({speaker:m.id, name:m.name, text:raw}); saveChat(); }
         })
         .catch(function(e){ fail(nodes, m.id, e.message||'مشكلة'); });
     });
