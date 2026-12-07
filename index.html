@@ -389,7 +389,7 @@
   function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function inlineMd(t){ return t.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>'); }
   function mdToHtml(raw){
-    var lines = escapeHtml(raw).split('\n'), out=[], inList=false;
+    var lines = escapeHtml(raw).replace(/\n{3,}/g, '\n\n').split('\n'), out=[], inList=false;
     function closeList(){ if (inList){ out.push('</ul>'); inList=false; } }
     lines.forEach(function(line){
       var m = line.match(/^\s*[-*]\s+(.*)$/);
