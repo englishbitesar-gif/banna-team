@@ -510,6 +510,45 @@
     if (lastErr) throw new Error(orErrMsg(o,lastErr));
     throw new Error(o.label+': الموديلات المجانية مردّتش دلوقتي — جرب تاني بعد شوية');
   }
+  function imgUrl(prompt, seed){
+    return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+
+      '?width=1024&height=1024&nologo=true&model=flux&referrer=bannateam&seed='+seed;
+  }
+  async function imagePrompt(text){
+    var gk = keys().gemini; if (!gk) return text;
+    try {
+      var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+        method:'POST', headers:{'content-type':'application/json','x-goog-api-key':gk},
+        body: JSON.stringify({
+          systemInstruction:{parts:[{text:'Turn the Arabic request into ONE short English image prompt, max 40 words. Describe subject, style and mood. Output only the prompt: no quotes, no explanation, no lists.'}]},
+          contents:[{role:'user',parts:[{text:text}]}],
+          generationConfig:{temperature:0.9,maxOutputTokens:200}
+        })
+      });
+      if (!res.ok) return text;
+      var j = await res.json();
+      var c = (j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+      var out = c.map(function(x){ return x.text||''; }).join(' ').trim().replace(/^["'\s]+|["'\s]+$/g,'');
+      return out ? out.slice(0,300) : text;
+    } catch(e){ return text; }
+  }
+  function loadImage(url){
+    return new Promise(function(resolve, reject){
+      var im = new Image(), done = false;
+      var to = setTimeout(function(){ if (!done){ done = true; reject(new Error('timeout')); } }, 75000);
+      im.onload = function(){ if (done) return; done = true; clearTimeout(to); resolve(url); };
+      im.onerror = function(){ if (done) return; done = true; clearTimeout(to); reject(new Error('fail')); };
+      im.src = url;
+    });
+  }
+  async function makeImage(text, cb){
+    if (cb.status) cb.status('بجهّز وصف الصورة…');
+    var prompt = await imagePrompt(text);
+    if (cb.status) cb.status('برسم… استنى شوية');
+    var url = imgUrl(prompt, Math.floor(Math.random()*1e9));
+    await loadImage(url);
+    cb.image(url, prompt);
+  }
   function callMember(m, key, turns, onDelta){
     var sys = sysFor(m);
     if (m.kind==='gemini') return geminiAnswer(key, m.model, turns, m.id, sys, onDelta);
