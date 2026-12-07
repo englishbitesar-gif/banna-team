@@ -66,6 +66,7 @@
     line-height:1.65;white-space:pre-wrap;word-break:break-word}
   .text:empty{display:none}
   .text strong{font-weight:800;color:#fff}
+  .text em{font-style:normal;color:#dfe6f2}
   .text code{background:#0d1119;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:13px;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;display:inline-block}
   .text ul{margin:6px 0;padding-inline-start:18px}
@@ -433,7 +434,11 @@
     return Promise.reject(new Error('نوع عضو غير معروف'));
   }
   function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-  function inlineMd(t){ return t.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<code>$1</code>'); }
+  function inlineMd(t){ return t
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/(^|[\s،.(])\*([^*\n]{1,160})\*/g,'$1<em>$2</em>')
+    .replace(/\*/g,'')
+    .replace(/`([^`]+)`/g,'<code>$1</code>'); }
   function mdToHtml(raw){
     var lines = escapeHtml(raw).replace(/\n{3,}/g,'\n\n').split('\n'), out=[], inList=false;
     function closeList(){ if (inList){ out.push('</ul>'); inList=false; } }
