@@ -247,7 +247,7 @@
   var GEMINI_MODELS = ['gemini-3.5-flash','gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-3.1-flash-lite'];
   var GROQ_MODELS = ['openai/gpt-oss-120b','qwen/qwen3.8-27b','openai/gpt-oss-20b','allam-2-7b'];
   var FAST_MODEL = { gemini:'gemini-3.5-flash-lite', groq:'qwen/qwen3.8-27b' };
-  var OR_MODELS = ['nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-ultra-550b-a55b:free','particle-ai/particle-1:free','liquid/lfm-3-1.7b:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
+  var OR_MODELS = ['nvidia/nemotron-3-ultra-550b-a55b:free','nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','liquid/lfm-3-1.7b:free'];
   var KIND_LABEL = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter', image:'Image' };
   var KIND_NAME = { gemini:'جيم', groq:'روك', openrouter:'نيمو', image:'رسّام' };
   var KIND_COLOR = { gemini:'#9d8bff', groq:'#ff7a66', openrouter:'#4cc9f0', image:'#f4b942' };
@@ -318,6 +318,7 @@
       'متقولش "مش عارف" ولا "مش قادر" ولا "كلموديل ذكاء اصطناعي". الصور بيرسمها عضو اسمه "رسّام". لو معلومة مش متأكد منها قول بصراحة إنك مش متأكد واقترح أقرب حل عملي.',
       'ابدأ الإجابة على طول: ممنوع "بالتأكيد" و"سؤال رائع" و"أتمنى يكون ده مفيد". متعيدش صياغة سؤال محمد قبل ما تجاوب.',
       'لو الإجابة خطوات، اكتبها نقاط قصيرة، وكل نقطة فيها فعل عملي. لو الموضوع في شغل محمد، اربطه بفيديو إنجليزي قصير لطلبة مصريين.',
+      'رد على آخر رسالة من محمد بس. اللي قبلها سياق للفهم مش طلبات جديدة — متكملش طلب قديم خلص.',
       'بتشوف كلام باقي الأعضاء في السياق عشان تفهم المحادثة، بس متعلّقش على مين اتكلم مع مين.'
     ].join('\n');
   }
@@ -460,70 +461,60 @@
     }
     throw lastErr||new Error('Gemini مش متاح دلوقتي');
   }
-  async function openaiLike(o){
+  function orErrMsg(o, e){
+    var st = e && e.status;
+    if (st===401 || st===403) return 'مفتاح '+o.label+' مش صح';
+    if (st===429) return o.label+': وصلنا لحد الاستخدام المجاني دلوقتي، جرب بعد شوية';
+    if (st===404) return o.label+': الموديل ده مش متاح — غيّره من الإعدادات';
+    if (st===400) return o.label+': الموديل رفض الطلب — جرب موديل تاني من الإعدادات';
+    return o.label+(st?(' '+st):'')+': '+(e&&e.detail?e.detail.slice(0,90):'مشكلة في الاتصال');
+  }
+  async function openaiOnce(o, model, stream){
     var headers = {'content-type':'application/json', authorization:'Bearer '+o.key};
     if (o.extra) Object.keys(o.extra).forEach(function(h){ headers[h]=o.extra[h]; });
-    var res = await fetch(o.base+'/chat/completions', { method:'POST', headers:headers,
-      body: JSON.stringify({ model:o.model, messages:chatMessages(o.turns,o.meId,o.sys), temperature:0.7, max_tokens:2048, stream:true }) });
-    if (res.status===429 && !o.retried){ await new Promise(function(r){setTimeout(r,2500);}); o.retried=true; return openaiLike(o); }
+    var body = { model:model, messages:chatMessages(o.turns,o.meId,o.sys), temperature:0.7, max_tokens:2048 };
+    if (stream) body.stream = true;
+    var res = await fetch(o.base+'/chat/completions', { method:'POST', headers:headers, body: JSON.stringify(body) });
     if (!res.ok){
       var t = await res.text().catch(function(){return '';});
-      var msg = o.label+' '+res.status;
-      if (res.status===401||res.status===403) msg = 'مفتاح '+o.label+' مش صح';
-      else if (res.status===429) msg = o.label+': وصلنا لحد الاستخدام المجاني دلوقتي، جرب بعد شوية';
-      else if (res.status===404) msg = o.label+': الموديل ده مش متاح — غيّره من الإعدادات';
-      else msg += ': '+t.slice(0,100);
-      throw new Error(msg);
+      var err = new Error(o.label+' '+res.status); err.status = res.status; err.detail = t; throw err;
     }
+    if (!stream){
+      var j = await res.json().catch(function(){ return null; });
+      var c = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      var txt = typeof c==='string' ? c : '';
+      if (txt) o.onDelta(txt);
+      return txt;
+    }
+    var acc = '';
     await readStream(res, function(obj){
       var ch = obj&&obj.choices&&obj.choices[0]; var d = ch&&ch.delta&&ch.delta.content;
-      if (typeof d==='string'&&d) o.onDelta(d);
+      if (typeof d==='string'&&d){ acc += d; o.onDelta(d); }
     });
+    return acc;
   }
-  function imgUrl(prompt, seed){
-    return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+
-      '?width=1024&height=1024&nologo=true&model=flux&referrer=bannateam&seed='+seed;
-  }
-  async function imagePrompt(text){
-    var gk = keys().gemini; if (!gk) return text;
-    try {
-      var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
-        method:'POST', headers:{'content-type':'application/json','x-goog-api-key':gk},
-        body: JSON.stringify({
-          systemInstruction:{parts:[{text:'Turn the Arabic request into ONE short English image prompt, max 40 words. Describe subject, style and mood. Output only the prompt: no quotes, no explanation, no lists.'}]},
-          contents:[{role:'user',parts:[{text:text}]}],
-          generationConfig:{temperature:0.9,maxOutputTokens:200}
-        })
-      });
-      if (!res.ok) return text;
-      var j = await res.json();
-      var c = (j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
-      var out = c.map(function(p){ return p.text||''; }).join(' ').trim().replace(/^["'\s]+|["'\s]+$/g,'');
-      return out ? out.slice(0,300) : text;
-    } catch(e){ return text; }
-  }
-  function loadImage(url){
-    return new Promise(function(resolve, reject){
-      var im = new Image(), done = false;
-      var to = setTimeout(function(){ if (!done){ done = true; reject(new Error('timeout')); } }, 75000);
-      im.onload = function(){ if (done) return; done = true; clearTimeout(to); resolve(url); };
-      im.onerror = function(){ if (done) return; done = true; clearTimeout(to); reject(new Error('fail')); };
-      im.src = url;
-    });
-  }
-  async function makeImage(text, cb){
-    if (cb.status) cb.status('بجهّز وصف الصورة…');
-    var prompt = await imagePrompt(text);
-    if (cb.status) cb.status('برسم… استنى شوية');
-    var url = imgUrl(prompt, Math.floor(Math.random()*1e9));
-    await loadImage(url);
-    cb.image(url, prompt);
+  async function openaiLike(o){
+    var chain = [o.model].concat((o.fallback||[]).filter(function(x){ return x!==o.model; }));
+    var lastErr = null, waited = false;
+    for (var i=0;i<chain.length;i++){
+      try {
+        var got = await openaiOnce(o, chain[i], !!o.stream);
+        if (got && got.trim()) return;
+        if (o.stream){ var got2 = await openaiOnce(o, chain[i], false); if (got2 && got2.trim()) return; }
+      } catch(e){
+        lastErr = e;
+        if (e.status===401 || e.status===403) throw new Error('مفتاح '+o.label+' مش صح');
+        if (e.status===429 && !waited){ waited = true; await new Promise(function(r){ setTimeout(r,2500); }); i--; continue; }
+      }
+    }
+    if (lastErr) throw new Error(orErrMsg(o,lastErr));
+    throw new Error(o.label+': الموديلات المجانية مردّتش دلوقتي — جرب تاني بعد شوية');
   }
   function callMember(m, key, turns, onDelta){
     var sys = sysFor(m);
     if (m.kind==='gemini') return geminiAnswer(key, m.model, turns, m.id, sys, onDelta);
-    if (m.kind==='groq') return openaiLike({base:'https://api.groq.com/openai/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'Groq'});
-    if (m.kind==='openrouter') return openaiLike({base:'https://openrouter.ai/api/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'OpenRouter', extra:{'HTTP-Referer':location.origin,'X-Title':"Banna's team"}});
+    if (m.kind==='groq') return openaiLike({base:'https://api.groq.com/openai/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'Groq', stream:true, fallback:GROQ_MODELS});
+    if (m.kind==='openrouter') return openaiLike({base:'https://openrouter.ai/api/v1', key:key, model:m.model, turns:turns, meId:m.id, sys:sys, onDelta:onDelta, label:'OpenRouter', stream:false, fallback:OR_MODELS, extra:{'HTTP-Referer':location.origin,'X-Title':"Banna's team"}});
     if (m.kind==='image') return makeImage('', {});
     return Promise.reject(new Error('نوع عضو غير معروف'));
   }
@@ -618,7 +609,7 @@
     var k = keys(), list = members();
     if (!list.filter(function(m){ return m.kind==='image' || k[m.kind]; }).length){ openSheet(); return; }
     var called = targetsFor(text);
-    var responders = called.length ? called : list;
+    var responders = called.length ? called : list.filter(function(m){ return m.kind!=='image'; });
     busy=true; sendBtn.disabled=true; input.value=''; input.style.height='auto';
     var nodes = addTurn(text, responders);
     var turns = history.slice(-40).concat([{speaker:'user', text:text}]);
